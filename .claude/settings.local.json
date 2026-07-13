@@ -78,7 +78,10 @@
       "Bash(gh auth *)",
       "Bash(git ls-remote *)",
       "Bash(echo \"EXIT:$?\")",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git remote *)",
+      "Bash(git push *)"
     ]
   }
 }

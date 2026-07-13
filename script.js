@@ -969,6 +969,32 @@
   }
 
 
+  /* Espera a que el preloader termine, SIN tocar preloader.js: ese script
+     no expone ningún evento propio, así que se observa el efecto
+     colateral que ya produce -unlockPage() saca ".is-loading" de <body>
+     recién en el onComplete de la animación de salida, ver preloader.js-,
+     el mismo instante en que cualquier otra animación "post-preload" del
+     hero debería arrancar. Si la clase ya no está (preloader ausente, ya
+     terminó, o corrida sin preloader.js), ejecuta enseguida en vez de
+     esperar un evento que nunca llegaría. Copia 1:1 de la misma función
+     en detalle.js (ahí ya resuelve este mismo problema para su propio
+     scramble del hero) — script.js y detalle.js son IIFEs separadas sin
+     scope compartido, así que se porta tal cual en vez de compartirla. */
+  function whenPreloaderDone(callback) {
+    if (!document.body.classList.contains('is-loading')) {
+      callback();
+      return;
+    }
+    const mo = new MutationObserver(function () {
+      if (!document.body.classList.contains('is-loading')) {
+        mo.disconnect();
+        callback();
+      }
+    });
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+
+
   /* ===================================================================
      GRID-MARKER SCRAMBLE — etiquetas de los marcadores de coordenadas/
      altitud entre corchetes ([ 32°39′12″S ], [ ALT. 6961 M ], etc.) en
@@ -991,7 +1017,19 @@
      initDatosCountUp(), para que la fuente no-monoespaciada no empuje al
      elemento vecino frame a frame). Un token por elemento invalida el
      loop de rAF anterior si la animación se reinicia antes de terminar.
-     =================================================================== */
+     El armado del IntersectionObserver espera a whenPreloaderDone(): los
+     2 marcadores del Hero ya están 100% visibles desde el primer frame
+     (threshold:0.6 se cumple de inmediato), así que sin esto el scramble
+     arrancaba y terminaba (dura 1.8s) mientras el preloader todavía
+     tapaba la pantalla (mínimo 1000ms visible) — el usuario solo veía el
+     texto ya resuelto al revelarse la página, mismo bug ya resuelto antes
+     para el hero de detalle.html, acá con el mismo mecanismo. Los 2
+     marcadores de Frase no se ven afectados por este cambio: están más
+     abajo en la página, así que su entrada al viewport (y por lo tanto
+     su scramble) sigue disparando recién cuando el usuario scrollea hasta
+     ahí, mucho después de que el preloader ya terminó, con o sin este
+     delay adicional de unos pocos cientos de ms en el armado del
+     observer. */
   function initScrambleTags() {
     const CHARS = '01[]{}#%&*-=/\\?<>';
     const DURATION = 1800; // ms
@@ -1069,17 +1107,19 @@
     // (ya está en el DOM tal cual, nunca se tocó).
     if (reduceMotion || !('IntersectionObserver' in window)) return;
 
-    const io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          scramble(entry.target);
-        } else {
-          reset(entry.target);
-        }
-      });
-    }, { threshold: 0.6 });
+    whenPreloaderDone(function () {
+      const io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            scramble(entry.target);
+          } else {
+            reset(entry.target);
+          }
+        });
+      }, { threshold: 0.6 });
 
-    tags.forEach(function (el) { io.observe(el); });
+      tags.forEach(function (el) { io.observe(el); });
+    });
   }
 
 
